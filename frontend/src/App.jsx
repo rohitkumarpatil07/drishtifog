@@ -2208,29 +2208,30 @@ export default function App() {
                 {alertSending ? "Publishing SNS..." : "Push to SNS & Gantry"}
               </button>
             </div>
-            <form onSubmit={handleSubscribeEmail} className="mt-3 pt-3 border-t border-slate-500/20 space-y-2">
-              <div className="text-[11px] font-semibold opacity-80">
-                Public Commuter Alerts (Amazon SNS Email)
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="email"
-                  required
-                  value={subEmail}
-                  onChange={(e) => setSubEmail(e.target.value)}
-                  placeholder="Enter your email for live fog alerts"
-                  className="flex-1 min-w-0 rounded-lg border border-slate-500/25 bg-transparent px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#635BFF]/50"
-                />
-                <button
-                  type="submit"
-                  disabled={subLoading}
-                  className="shrink-0 rounded-lg bg-[#635BFF] hover:bg-[#5249e8] disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white transition"
-                >
-                  {subLoading ? "Subscribing..." : "Subscribe"}
-                </button>
-              </div>
+                        <form
+              onSubmit={handleSubscribeEmail}
+              className="w-full basis-full mt-3 pt-3 border-t border-slate-300/60 space-y-2"
+            >
+              <label className="block text-xs font-semibold opacity-90">
+                Subscribe for alerts!
+              </label>
+              <input
+                type="email"
+                required
+                value={subEmail}
+                onChange={(e) => setSubEmail(e.target.value)}
+                placeholder="you@gmail.com"
+                className="block w-full min-w-[220px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#635BFF] focus:outline-none focus:ring-2 focus:ring-[#635BFF]/40"
+              />
+              <button
+                type="submit"
+                disabled={subLoading}
+                className="w-full rounded-lg bg-[#635BFF] hover:bg-[#5249e8] disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+              >
+                {subLoading ? "Subscribing..." : "Subscribe"}
+              </button>
               {subStatus && (
-                <div className={`text-[11px] leading-snug ${subStatus.ok ? "text-emerald-500" : "text-rose-500"}`}>
+                <div className={`text-[11px] leading-snug ${subStatus.ok ? "text-emerald-600" : "text-rose-500"}`}>
                   {subStatus.text}
                 </div>
               )}
