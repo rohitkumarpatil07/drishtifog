@@ -1577,7 +1577,7 @@ export default function App() {
                 </span>
               </div>
               <h1 className={`text-2xl sm:text-[28px] font-extrabold tracking-tight leading-snug mt-2.5 ${textMain}`}>
-                {timeGreeting}, Rohit!
+                {timeGreeting} active
                 <br />
                 Highway fog watch is live.
               </h1>

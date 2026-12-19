@@ -39,7 +39,7 @@ export default function AskAIAssistant({
     {
       id: "welcome",
       role: "assistant",
-      text: "Hi Rohit! I'm DrishtiAI, synced to all 8 live corridor sensors and your Vision Lab. Ask me about fog hotspots, stopping distances at any speed, or safe departure timing.",
+      text: "Hi active I'm DrishtiAI, synced to all 8 live corridor sensors and your Vision Lab. Ask me about fog hotspots, stopping distances at any speed, or safe departure timing.",
       engine: "DrishtiAI Live",
       actions: [
         { label: "Open Trip Planner", type: "navigate", value: "trip" },
