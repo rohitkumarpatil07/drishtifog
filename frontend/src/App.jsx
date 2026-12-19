@@ -770,6 +770,33 @@ export default function App() {
   const [lastSynced, setLastSynced] = useState("");
   const [resetting, setResetting] = useState(false);
   const [alertSending, setAlertSending] = useState(false);
+  const [subEmail, setSubEmail] = useState("");
+  const [subLoading, setSubLoading] = useState(false);
+  const [subStatus, setSubStatus] = useState(null);
+
+  const handleSubscribeEmail = async (e) => {
+    e.preventDefault();
+    const email = subEmail.trim();
+    if (!email) return;
+    setSubLoading(true);
+    setSubStatus(null);
+    try {
+      const base = import.meta.env.DEV ? "http://127.0.0.1:8000" : "";
+      const res = await fetch(`${base}/api/subscribe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Subscription failed");
+      setSubStatus({ ok: true, text: data.message });
+      setSubEmail("");
+    } catch (err) {
+      setSubStatus({ ok: false, text: err.message });
+    } finally {
+      setSubLoading(false);
+    }
+  };
   const [alertResult, setAlertResult] = useState(null);
   const [error, setError] = useState("");
 
@@ -2181,6 +2208,33 @@ export default function App() {
                 {alertSending ? "Publishing SNS..." : "Push to SNS & Gantry"}
               </button>
             </div>
+            <form onSubmit={handleSubscribeEmail} className="mt-3 pt-3 border-t border-slate-500/20 space-y-2">
+              <div className="text-[11px] font-semibold opacity-80">
+                Public Commuter Alerts (Amazon SNS Email)
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  required
+                  value={subEmail}
+                  onChange={(e) => setSubEmail(e.target.value)}
+                  placeholder="Enter your email for live fog alerts"
+                  className="flex-1 min-w-0 rounded-lg border border-slate-500/25 bg-transparent px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#635BFF]/50"
+                />
+                <button
+                  type="submit"
+                  disabled={subLoading}
+                  className="shrink-0 rounded-lg bg-[#635BFF] hover:bg-[#5249e8] disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white transition"
+                >
+                  {subLoading ? "Subscribing..." : "Subscribe"}
+                </button>
+              </div>
+              {subStatus && (
+                <div className={`text-[11px] leading-snug ${subStatus.ok ? "text-emerald-500" : "text-rose-500"}`}>
+                  {subStatus.text}
+                </div>
+              )}
+            </form>
 
             {/* Circular Donut Gauges + Amazon Polly Radio Card (Mirrors 90%/68% Rings + "Board meeting") */}
             <div className="xl:col-span-4 flex flex-col gap-4">

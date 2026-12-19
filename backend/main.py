@@ -249,6 +249,20 @@ def trigger_alert(req: AlertRequest):
         raise HTTPException(status_code=500, detail=f"SNS publish failed: {exc}")
 
 
+class SubscribeRequest(BaseModel):
+    email: str
+
+
+@app.post("/api/subscribe")
+def subscribe_email_alerts(req: SubscribeRequest):
+    try:
+        return aws.subscribe_sns_email(req.email)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"SNS subscribe failed: {exc}")
+
+
 @app.post("/api/analyze-frame")
 async def analyze_video_frame(file: UploadFile = File(...)):
     """Fast CPU dehazing endpoint for Video Lab (MP4, Webcam, or live dashcam streams)."""

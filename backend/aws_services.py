@@ -1071,3 +1071,34 @@ def ask_drishti_ai(
         "actions": unique_actions,
         "followups": followups,
     }
+
+
+def subscribe_sns_email(email: str) -> Dict[str, Any]:
+    """Subscribe a public user's email address to the Amazon SNS fog-alert topic."""
+    import re
+    import time
+
+    cleaned = (email or "").strip().lower()
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", cleaned):
+        raise ValueError("Please enter a valid email address.")
+    if not SNS_TOPIC_ARN:
+        raise ValueError("SNS_TOPIC_ARN is not configured on the server.")
+
+    t0 = time.perf_counter()
+    resp = sns_client.subscribe(
+        TopicArn=SNS_TOPIC_ARN,
+        Protocol="email",
+        Endpoint=cleaned,
+        ReturnSubscriptionArn=True,
+    )
+    latency_ms = int((time.perf_counter() - t0) * 1000)
+    return {
+        "status": "pending_confirmation",
+        "service": "Amazon SNS",
+        "protocol": "email",
+        "email": cleaned,
+        "topic": SNS_TOPIC_ARN.split(":")[-1],
+        "subscription_arn": resp.get("SubscriptionArn", "pending confirmation"),
+        "latency_ms": latency_ms,
+        "message": "Confirmation email sent by AWS SNS. Open your inbox and click 'Confirm subscription' to receive live fog alerts.",
+    }
