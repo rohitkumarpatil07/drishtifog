@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
+    <link rel="dns-prefetch" href="https://tile.openstreetmap.org" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DrishtiFog | Intelligent Highway Fog Workspace</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["Plus Jakarta Sans", "system-ui", "sans-serif"],
+              mono: ["JetBrains Mono", "ui-monospace", "monospace"],
+            },
+          },
+        },
+      };
+    </script>
+    <style>
+      body {
+        font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+        background: linear-gradient(135deg, #e5e8f7 0%, #eff1fb 48%, #e4e7f5 100%);
+        color: #181a2a;
+      }
+      body.theme-dark {
+        background: linear-gradient(135deg, #0c0f1a 0%, #111626 50%, #0b0e18 100%);
+        color: #f1f5f9;
+      }
+      .shell-light {
+        background: #f7f8fc;
+        box-shadow: 0 30px 80px -24px rgba(55, 65, 115, 0.22);
+      }
+      .shell-dark {
+        background: #121726;
+        box-shadow: 0 30px 80px -24px rgba(0, 0, 0, 0.75);
+      }
+      .soft-card {
+        background: #ffffff;
+        box-shadow: 0 10px 30px -12px rgba(72, 82, 138, 0.12);
+        border: 1px solid rgba(226, 232, 240, 0.75);
+      }
+      .soft-card-dark {
+        background: #1a2033;
+        box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.45);
+        border: 1px solid rgba(148, 163, 184, 0.12);
+      }
+      .indigo-card {
+        background: linear-gradient(155deg, #746cff 0%, #5c54f0 58%, #4d45e4 100%);
+        box-shadow: 0 18px 36px -12px rgba(92, 84, 240, 0.45);
+      }
+      .leaflet-container {
+        font-family: "Plus Jakarta Sans", sans-serif;
+        background: #eef1fa !important;
+      }
+      .map-dark .leaflet-container {
+        background: #0f1320 !important;
+      }
+      .map-light .leaflet-tile-pane {
+        filter: saturate(85%) contrast(98%) brightness(101%);
+      }
+      .map-dark .leaflet-tile-pane {
+        filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(95%) saturate(70%);
+      }
+      .leaflet-tooltip {
+        background: #181a2a !important;
+        color: #ffffff !important;
+        border: 1px solid rgba(108, 99, 255, 0.45) !important;
+        border-radius: 12px !important;
+        padding: 6px 10px !important;
+        box-shadow: 0 10px 25px rgba(24, 26, 42, 0.35) !important;
+      }
+      input[type="range"].indigo-range {
+        -webkit-appearance: none;
+        appearance: none;
+        height: 6px;
+        border-radius: 9999px;
+        background: #e4e6f7;
+      }
+      .theme-dark input[type="range"].indigo-range {
+        background: #2a324d;
+      }
+      input[type="range"].indigo-range::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 18px;
+        height: 18px;
+        border-radius: 9999px;
+        background: #635bff;
+        border: 3px solid #ffffff;
+        box-shadow: 0 4px 12px rgba(99, 91, 255, 0.45);
+        cursor: pointer;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      section {
+        scroll-margin-top: 24px;
+      }
+      @keyframes pageEnter {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .page-enter {
+        animation: pageEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(99, 91, 255, 0.28);
+        border-radius: 9999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(99, 91, 255, 0.55);
+      }
+      body.theme-dark ::-webkit-scrollbar-thumb {
+        background: rgba(129, 140, 248, 0.32);
+      }
+    </style>
+    <script>
+      if ("scrollRestoration" in history) {
+        history.scrollRestoration = "manual";
+      }
+      window.scrollTo(0, 0);
+    </script>
+  </head>
+  <body class="antialiased selection:bg-[#635BFF]/20 selection:text-[#4F46E5]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
