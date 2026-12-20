@@ -262,6 +262,23 @@ def subscribe_email_alerts(req: SubscribeRequest):
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"SNS subscribe failed: {exc}")
 
+from fastapi.responses import HTMLResponse as _DrishtiHTMLResponse
+
+
+@app.get("/api/unsubscribe", response_class=_DrishtiHTMLResponse)
+def unsubscribe_email_alerts(email: str = ""):
+    removed = aws.unsubscribe_html_email(email)
+    label = removed or "your email"
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Unsubscribed | DrishtiFog</title></head>
+    <body style="margin:0;background:#F3F4FC;font-family:-apple-system,Segoe UI,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;">
+      <div style="background:#fff;border:1px solid #E8EBF6;border-radius:24px;padding:32px;max-width:420px;text-align:center;box-shadow:0 16px 38px -14px rgba(79,70,229,0.16);">
+        <div style="font-size:20px;font-weight:800;color:#181A2A;">Unsubscribed from DrishtiFog Alerts</div>
+        <p style="font-size:13px;color:#64748B;line-height:1.6;margin:12px 0 22px;">We removed <strong>{label}</strong> from DrishtiFog HTML dispatch alerts.</p>
+        <a href="/" style="display:inline-block;background:#635BFF;color:#fff;text-decoration:none;font-size:13px;font-weight:700;padding:11px 22px;border-radius:999px;">Return to Dashboard</a>
+      </div>
+    </body></html>"""
+
+
 
 @app.post("/api/analyze-frame")
 async def analyze_video_frame(file: UploadFile = File(...)):
