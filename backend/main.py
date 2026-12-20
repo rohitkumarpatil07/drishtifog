@@ -348,3 +348,9 @@ if _FRONTEND_DIST.is_dir():
         if candidate.is_file():
             return FileResponse(str(candidate))
         return FileResponse(str(_FRONTEND_DIST / "index.html"))
+@app.middleware("http")
+async def _drishtifog_icon_cache_headers(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/icons/"):
+        response.headers["Cache-Control"] = "public, max-age=604800"
+    return response

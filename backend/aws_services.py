@@ -786,7 +786,7 @@ def _build_drishtifog_alert_html(
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td align="left" valign="middle">
-                    <span style="display:inline-block;width:10px;height:10px;border-radius:999px;background-color:#635BFF;vertical-align:middle;margin-right:8px;"></span>
+                    <img src="{APP_PUBLIC_URL}/icons/drishtifog-logo.png" alt="DrishtiFog" width="28" height="28" style="display:inline-block;width:28px;height:28px;border-radius:8px;vertical-align:middle;margin-right:8px;" />
                     <span style="font-size:18px;font-weight:800;letter-spacing:-0.4px;color:#181A2A;vertical-align:middle;">DrishtiFog</span>
                     <span style="display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;background-color:#EEF0FF;border:1px solid #D9DDFF;color:#4F46E5;font-size:10px;font-weight:700;vertical-align:middle;letter-spacing:0.4px;">AWS LIVE</span>
                   </td>
