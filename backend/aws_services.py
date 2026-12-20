@@ -1020,30 +1020,21 @@ def publish_sns_fog_alert(checkpoint_id: str, visibility_m: float, safe_speed_km
     cp = CHECKPOINT_MAP.get(checkpoint_id, CORRIDOR_CHECKPOINTS[1])
     ts_ist = datetime.now(IST).strftime('%a, %d %b %Y, %I:%M:%S %p IST')
     subject = f"[{severity} FOG ALERT] {cp['name']} - {int(visibility_m)}m Visibility | DrishtiFog"
-    message = (
-        f"DRISHTIFOG | EXPRESSWAY FOG SAFETY BULLETIN
-"
-        f"===========================================
-"
-        f"STATUS      : {severity} FOG ALERT
-"
-        f"LOCATION    : {cp['name']} ({cp['highway']})
-"
-        f"VISIBILITY  : {visibility_m} meters
-"
-        f"SPEED CAP   : {safe_speed_kmh} km/h
-"
-        f"COORDINATES : {cp['lat']}, {cp['lon']}
-"
-        f"ISSUED AT   : {ts_ist}
-
-"
-        f"ADVISORY: {note or 'Cap speed, use low-beam fog lamps, and maintain 4x braking distance.'}
-
-"
-        f"LIVE DASHBOARD: {APP_PUBLIC_URL}
-"
-    )
+    advisory_line = note.strip() if note and note.strip() else "Cap speed, use low-beam fog lamps, and maintain 4x braking distance."
+    message = "\n".join([
+        "DRISHTIFOG | EXPRESSWAY FOG SAFETY BULLETIN",
+        "===========================================",
+        f"STATUS      : {severity} FOG ALERT",
+        f"LOCATION    : {cp['name']} ({cp['highway']})",
+        f"VISIBILITY  : {visibility_m} meters",
+        f"SPEED CAP   : {safe_speed_kmh} km/h",
+        f"COORDINATES : {cp['lat']}, {cp['lon']}",
+        f"ISSUED AT   : {ts_ist}",
+        "",
+        f"ADVISORY: {advisory_line}",
+        "",
+        f"LIVE DASHBOARD: {APP_PUBLIC_URL}",
+    ])
     t0 = time.perf_counter()
     resp = sns_client.publish(
         TopicArn=SNS_TOPIC_ARN,
@@ -1073,7 +1064,6 @@ def publish_sns_fog_alert(checkpoint_id: str, visibility_m: float, safe_speed_km
         "html_email": html_status,
         "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
     }
-
 
 def make_run_id() -> str:
     return f"{datetime.now(IST).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
