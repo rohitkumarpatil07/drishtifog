@@ -31,6 +31,99 @@ export default function AskAIAssistant({
   onTriggerSns,
 }) {
   const [open, setOpen] = useState(false);
+  const [pillPos, setPillPos] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragRef = useRef(null);
+  const suppressClickRef = useRef(false);
+
+  useEffect(() => {
+    const onResize = () => {
+      setPillPos((prev) => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          x: Math.max(12, Math.min(prev.x, window.innerWidth - prev.w - 12)),
+          y: Math.max(12, Math.min(prev.y, window.innerHeight - prev.h - 12)),
+        };
+      });
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const handlePillPointerDown = (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: rect.left,
+      origTop: rect.top,
+      w: rect.width,
+      h: rect.height,
+      moved: false,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handlePillPointerMove = (e) => {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    if (!d.moved && Math.hypot(dx, dy) < 5) return;
+    if (!d.moved) {
+      d.moved = true;
+      setIsDragging(true);
+    }
+    const nextX = Math.max(12, Math.min(d.origLeft + dx, window.innerWidth - d.w - 12));
+    const nextY = Math.max(12, Math.min(d.origTop + dy, window.innerHeight - d.h - 12));
+    setPillPos({ x: nextX, y: nextY, w: d.w, h: d.h });
+  };
+
+  const handlePillPointerUp = (e) => {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    if (d.moved) suppressClickRef.current = true;
+    dragRef.current = null;
+    setIsDragging(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const handlePillClick = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    if (open) closeAssistant();
+    else setOpen(true);
+  };
+
+  const getDrawerStyle = () => {
+    if (!pillPos || typeof window === "undefined") return undefined;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const panelW = Math.min(400, vw - 24);
+    const preferLeft =
+      pillPos.x + pillPos.w / 2 > vw / 2
+        ? pillPos.x + pillPos.w - panelW
+        : pillPos.x;
+    const left = Math.max(12, Math.min(preferLeft, vw - panelW - 12));
+    const openAbove = pillPos.y + pillPos.h / 2 > vh / 2;
+    if (openAbove) {
+      const bottom = Math.max(12, vh - pillPos.y + 12);
+      const maxHeight = Math.max(260, Math.min(vh * 0.76, vh - bottom - 16));
+      return { left: `${left}px`, bottom: `${bottom}px`, top: "auto", right: "auto", maxHeight: `${maxHeight}px` };
+    }
+    const top = Math.max(12, pillPos.y + pillPos.h + 12);
+    const maxHeight = Math.max(260, Math.min(vh * 0.76, vh - top - 16));
+    return { left: `${left}px`, top: `${top}px`, bottom: "auto", right: "auto", maxHeight: `${maxHeight}px` };
+  };
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [listening, setListening] = useState(false);
@@ -260,9 +353,15 @@ export default function AskAIAssistant({
       {/* Floating Ask DrishtiAI Launcher Pill (Bottom Right) */}
       <button
         type="button"
-        onClick={() => (open ? closeAssistant() : setOpen(true))}
+        onClick={handlePillClick}
+        onPointerDown={handlePillPointerDown}
+        onPointerMove={handlePillPointerMove}
+        onPointerUp={handlePillPointerUp}
+        onPointerCancel={handlePillPointerUp}
+        title="Drag to move ? Click to chat"
+        style={pillPos ? { left: `${pillPos.x}px`, top: `${pillPos.y}px`, right: "auto", bottom: "auto" } : undefined}
         aria-label="Ask DrishtiAI Assistant"
-        className={`fixed bottom-6 right-6 z-[700] h-12 px-5 rounded-full flex items-center gap-2 text-xs font-extrabold transition-all duration-300 shadow-[0_16px_38px_-8px_rgba(99,91,255,0.65)] ${
+        className={`fixed bottom-6 right-6 z-[700] h-12 px-5 rounded-full flex items-center gap-2 text-xs font-extrabold touch-none select-none ${isDragging ? "transition-none cursor-grabbing scale-105" : "transition-all duration-300 cursor-grab"} shadow-[0_16px_38px_-8px_rgba(99,91,255,0.65)] ${
           open
             ? "bg-[#181A2A] text-white hover:bg-[#272A42]"
             : "bg-gradient-to-r from-[#6E66FF] via-[#635BFF] to-[#4F46E5] text-white hover:scale-105 active:scale-95"
@@ -288,6 +387,7 @@ export default function AskAIAssistant({
       {/* Floating Glassmorphic Chat Drawer */}
       {open && (
         <div
+          style={getDrawerStyle()}
           className={`fixed bottom-20 right-4 sm:right-6 z-[700] w-[calc(100vw-2rem)] sm:w-[400px] max-h-[76vh] rounded-[28px] overflow-hidden flex flex-col border page-enter ${
             dark
               ? "bg-[#161C2E]/98 border-slate-700/80 shadow-[0_28px_70px_-14px_rgba(0,0,0,0.85)]"
