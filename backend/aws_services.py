@@ -642,12 +642,9 @@ import html as _html
 import json as _json
 import os as _os
 import smtplib as _smtplib
-from email.mime.image import MIMEImage as _MIMEImage
 from email.mime.multipart import MIMEMultipart as _MIMEMultipart
 from email.mime.text import MIMEText as _MIMEText
 from email.utils import formataddr as _formataddr, formatdate as _formatdate, make_msgid as _make_msgid
-from pathlib import Path as _Path
-from typing import Optional as _Optional
 
 APP_PUBLIC_URL = _os.getenv(
     "APP_PUBLIC_URL",
@@ -689,21 +686,6 @@ def _save_persisted_subscribers(emails: set[str]) -> None:
         s3.put_object(Bucket=bucket, Key=_SUBSCRIBERS_S3_KEY, Body=payload, ContentType="application/json")
     except Exception:
         pass
-
-
-def _find_icons_dir() -> _Optional[_Path]:
-    here = _Path(__file__).resolve().parent
-    for candidate in (
-        here.parent / "frontend" / "dist" / "icons",
-        here.parent / "frontend" / "public" / "icons",
-        _Path("frontend/dist/icons"),
-        _Path("frontend/public/icons"),
-        _Path("/app/frontend/dist/icons"),
-        _Path("/app/frontend/public/icons"),
-    ):
-        if candidate.is_dir():
-            return candidate
-    return None
 
 
 def unsubscribe_html_email(email: str) -> str:
@@ -782,23 +764,6 @@ def _severity_theme(severity: str) -> Dict[str, str]:
     }
 
 
-def _resolve_inline_icons(icon_specs: Dict[str, str]) -> tuple[Dict[str, str], list[tuple[str, str, bytes]]]:
-    icons_dir = _find_icons_dir()
-    srcs: Dict[str, str] = {}
-    attachments: list[tuple[str, str, bytes]] = []
-    for cid, fname in icon_specs.items():
-        loaded = False
-        if icons_dir is not None:
-            fpath = icons_dir / fname
-            if fpath.is_file():
-                attachments.append((cid, fname, fpath.read_bytes()))
-                srcs[cid] = f"cid:{cid}"
-                loaded = True
-        if not loaded:
-            srcs[cid] = f"{APP_PUBLIC_URL}/icons/{fname}"
-    return srcs, attachments
-
-
 def _build_drishtifog_alert_email(
     cp: Dict[str, Any],
     visibility_m: float,
@@ -807,15 +772,13 @@ def _build_drishtifog_alert_email(
     note: str,
     ts_ist: str,
     smtp_user: str,
-) -> tuple[str, list[tuple[str, str, bytes]]]:
+) -> str:
     theme = _severity_theme(severity)
-    srcs, attachments = _resolve_inline_icons({
-        "drishtifog_logo": "drishtifog-logo.png",
-        "hero_icon": theme["icon_file"],
-        "sns_icon": "sns-broadcast.png",
-        "vision_icon": "vision-lab.png",
-        "trip_icon": "trip-planner.png",
-    })
+    icon_logo = f"{APP_PUBLIC_URL}/icons/drishtifog-logo.png"
+    icon_hero = f"{APP_PUBLIC_URL}/icons/{theme['icon_file']}"
+    icon_sns = f"{APP_PUBLIC_URL}/icons/sns-broadcast.png"
+    icon_vision = f"{APP_PUBLIC_URL}/icons/vision-lab.png"
+    icon_trip = f"{APP_PUBLIC_URL}/icons/trip-planner.png"
 
     cp_label = _html.escape(f"{cp['name']} ({cp['highway']})")
     coords = _html.escape(f"{cp['lat']}, {cp['lon']}")
@@ -830,7 +793,7 @@ def _build_drishtifog_alert_email(
     ts_safe = _html.escape(ts_ist)
     unsub_mailto = f"mailto:{smtp_user}?subject=Unsubscribe%20DrishtiFog"
 
-    html_doc = f"""<!DOCTYPE html>
+    return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -847,7 +810,7 @@ def _build_drishtifog_alert_email(
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td align="left" valign="middle">
-                    <img src="{srcs['drishtifog_logo']}" alt="DrishtiFog" width="28" height="28" style="display:inline-block;width:28px;height:28px;border-radius:8px;vertical-align:middle;margin-right:8px;" />
+                    <img src="{icon_logo}" alt="DrishtiFog" width="28" height="28" style="display:inline-block;width:28px;height:28px;border-radius:8px;vertical-align:middle;margin-right:8px;" />
                     <span style="font-size:18px;font-weight:800;letter-spacing:-0.4px;color:#181A2A;vertical-align:middle;">DrishtiFog</span>
                     <span style="display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;background-color:#EEF0FF;border:1px solid #D9DDFF;color:#4F46E5;font-size:10px;font-weight:700;vertical-align:middle;letter-spacing:0.4px;">LIVE</span>
                   </td>
@@ -866,7 +829,7 @@ def _build_drishtifog_alert_email(
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td align="center" style="padding-bottom:14px;">
-                    <img src="{srcs['hero_icon']}" alt="{theme['pill_label']}" width="64" height="64" style="display:block;width:64px;height:64px;object-fit:contain;" />
+                    <img src="{icon_hero}" alt="{theme['pill_label']}" width="64" height="64" style="display:block;width:64px;height:64px;object-fit:contain;" />
                   </td>
                 </tr>
                 <tr>
@@ -932,7 +895,7 @@ def _build_drishtifog_alert_email(
                     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                       <tr>
                         <td width="40" valign="top">
-                          <img src="{srcs['sns_icon']}" alt="Safety Advisory" width="32" height="32" style="display:block;width:32px;height:32px;object-fit:contain;" />
+                          <img src="{icon_sns}" alt="Safety Advisory" width="32" height="32" style="display:block;width:32px;height:32px;object-fit:contain;" />
                         </td>
                         <td valign="top">
                           <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
@@ -958,13 +921,13 @@ def _build_drishtifog_alert_email(
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:14px;">
                 <tr>
                   <td width="48.5%" valign="top" style="background-color:#FFFFFF;border:1px solid #E6E9F7;border-radius:18px;padding:14px 14px;">
-                    <img src="{srcs['vision_icon']}" alt="Vision Lab" width="36" height="36" style="display:block;width:36px;height:36px;object-fit:contain;margin-bottom:10px;" />
+                    <img src="{icon_vision}" alt="Vision Lab" width="36" height="36" style="display:block;width:36px;height:36px;object-fit:contain;margin-bottom:10px;" />
                     <div style="font-size:12px;font-weight:800;color:#181A2A;">Optical Dehazing Lab</div>
                     <div style="margin-top:3px;font-size:11px;line-height:1.45;color:#64748B;">Fog recovery &amp; SAHI vehicle detection active on dashboard</div>
                   </td>
                   <td width="3%"></td>
                   <td width="48.5%" valign="top" style="background-color:#FFFFFF;border:1px solid #E6E9F7;border-radius:18px;padding:14px 14px;">
-                    <img src="{srcs['trip_icon']}" alt="Trip Planner" width="36" height="36" style="display:block;width:36px;height:36px;object-fit:contain;margin-bottom:10px;" />
+                    <img src="{icon_trip}" alt="Trip Planner" width="36" height="36" style="display:block;width:36px;height:36px;object-fit:contain;margin-bottom:10px;" />
                     <div style="font-size:12px;font-weight:800;color:#181A2A;">Corridor Trip Planner</div>
                     <div style="margin-top:3px;font-size:11px;line-height:1.45;color:#64748B;">Live visibility telemetry across all 8 expressway checkpoints</div>
                   </td>
@@ -995,16 +958,13 @@ def _build_drishtifog_alert_email(
   </table>
 </body>
 </html>"""
-    return html_doc, attachments
 
 
-def _build_welcome_email(smtp_user: str) -> tuple[str, list[tuple[str, str, bytes]]]:
-    srcs, attachments = _resolve_inline_icons({
-        "drishtifog_logo": "drishtifog-logo.png",
-        "sns_icon": "sns-broadcast.png",
-    })
+def _build_welcome_email(smtp_user: str) -> str:
+    icon_logo = f"{APP_PUBLIC_URL}/icons/drishtifog-logo.png"
+    icon_sns = f"{APP_PUBLIC_URL}/icons/sns-broadcast.png"
     unsub_mailto = f"mailto:{smtp_user}?subject=Unsubscribe%20DrishtiFog"
-    html_doc = f"""<!DOCTYPE html>
+    return f"""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
 <body style="margin:0;padding:0;background-color:#F3F4FC;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#181A2A;">
@@ -1012,8 +972,8 @@ def _build_welcome_email(smtp_user: str) -> tuple[str, list[tuple[str, str, byte
     <tr><td align="center">
       <table role="presentation" width="560" cellspacing="0" cellpadding="0" style="max-width:560px;width:100%;background-color:#FFFFFF;border-radius:26px;padding:28px;border:1px solid #E8EBF6;">
         <tr><td align="center" style="padding-bottom:14px;">
-          <img src="{srcs['drishtifog_logo']}" alt="DrishtiFog" width="44" height="44" style="display:inline-block;width:44px;height:44px;border-radius:12px;vertical-align:middle;margin-right:10px;" />
-          <img src="{srcs['sns_icon']}" alt="DrishtiFog Alerts" width="44" height="44" style="display:inline-block;width:44px;height:44px;object-fit:contain;vertical-align:middle;" />
+          <img src="{icon_logo}" alt="DrishtiFog" width="44" height="44" style="display:inline-block;width:44px;height:44px;border-radius:12px;vertical-align:middle;margin-right:10px;" />
+          <img src="{icon_sns}" alt="DrishtiFog Alerts" width="44" height="44" style="display:inline-block;width:44px;height:44px;object-fit:contain;vertical-align:middle;" />
         </td></tr>
         <tr><td align="center">
           <span style="display:inline-block;padding:4px 12px;border-radius:999px;background-color:#ECFDF5;border:1px solid #A7F3D0;color:#059669;font-size:11px;font-weight:700;">Alerts Active</span>
@@ -1035,7 +995,6 @@ def _build_welcome_email(smtp_user: str) -> tuple[str, list[tuple[str, str, byte
   </table>
 </body>
 </html>"""
-    return html_doc, attachments
 
 
 def _send_branded_html_emails(
@@ -1056,7 +1015,7 @@ def _send_branded_html_emails(
         return {"status": "SKIPPED", "reason": "No email recipients registered", "sent_count": 0}
 
     domain = smtp_user.split("@")[-1] if "@" in smtp_user else "gmail.com"
-    html_body, inline_attachments = email_builder(smtp_user)
+    html_body = email_builder(smtp_user)
 
     sent = []
     failed = []
@@ -1065,25 +1024,16 @@ def _send_branded_html_emails(
             server.login(smtp_user, smtp_pass)
             for to_addr in recipients:
                 try:
-                    msg = _MIMEMultipart("related")
+                    msg = _MIMEMultipart("alternative")
                     msg["Subject"] = subject
                     msg["From"] = _formataddr((sender_name, smtp_user))
                     msg["To"] = to_addr
                     msg["Reply-To"] = smtp_user
                     msg["Date"] = _formatdate(localtime=True)
                     msg["Message-ID"] = _make_msgid(domain=domain)
-                    msg["List-Unsubscribe"] = f"<mailto:{smtp_user}?subject=Unsubscribe>"
 
-                    alt = _MIMEMultipart("alternative")
-                    alt.attach(_MIMEText(plain_text, "plain", "utf-8"))
-                    alt.attach(_MIMEText(html_body, "html", "utf-8"))
-                    msg.attach(alt)
-
-                    for cid, fname, raw_bytes in inline_attachments:
-                        img_part = _MIMEImage(raw_bytes, _subtype="png")
-                        img_part.add_header("Content-ID", f"<{cid}>")
-                        img_part.add_header("Content-Disposition", "inline", filename=fname)
-                        msg.attach(img_part)
+                    msg.attach(_MIMEText(plain_text, "plain", "utf-8"))
+                    msg.attach(_MIMEText(html_body, "html", "utf-8"))
 
                     server.sendmail(smtp_user, [to_addr], msg.as_string())
                     sent.append(to_addr)
