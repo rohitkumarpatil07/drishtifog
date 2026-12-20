@@ -639,19 +639,71 @@ def update_checkpoint_ddb(
 
 
 import html as _html
+import json as _json
 import os as _os
 import smtplib as _smtplib
+from email.mime.image import MIMEImage as _MIMEImage
 from email.mime.multipart import MIMEMultipart as _MIMEMultipart
 from email.mime.text import MIMEText as _MIMEText
-from email.utils import formataddr as _formataddr
-from urllib.parse import quote as _url_quote
+from email.utils import formataddr as _formataddr, formatdate as _formatdate, make_msgid as _make_msgid
+from pathlib import Path as _Path
+from typing import Optional as _Optional
 
 APP_PUBLIC_URL = _os.getenv(
     "APP_PUBLIC_URL",
     "https://dr-d30821e59d7c41c6a645d907232cdea2.ecs.ap-south-1.on.aws",
 ).rstrip("/")
+_SUBSCRIBERS_S3_KEY = "config/drishtifog_html_subscribers.json"
 _HTML_SUBSCRIBERS: set[str] = set()
 _HTML_UNSUBSCRIBED: set[str] = set()
+
+
+def _get_s3_bucket() -> str:
+    for key in ("S3_BUCKET", "AWS_S3_BUCKET", "BUCKET_NAME", "DRISHTIFOG_S3_BUCKET"):
+        val = globals().get(key) or _os.getenv(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
+def _load_persisted_subscribers() -> set[str]:
+    s3 = globals().get("s3_client")
+    bucket = _get_s3_bucket()
+    if not s3 or not bucket:
+        return set()
+    try:
+        obj = s3.get_object(Bucket=bucket, Key=_SUBSCRIBERS_S3_KEY)
+        data = _json.loads(obj["Body"].read().decode("utf-8"))
+        return {e.strip().lower() for e in data.get("emails", []) if isinstance(e, str) and "@" in e}
+    except Exception:
+        return set()
+
+
+def _save_persisted_subscribers(emails: set[str]) -> None:
+    s3 = globals().get("s3_client")
+    bucket = _get_s3_bucket()
+    if not s3 or not bucket:
+        return
+    try:
+        payload = _json.dumps({"emails": sorted(emails)}).encode("utf-8")
+        s3.put_object(Bucket=bucket, Key=_SUBSCRIBERS_S3_KEY, Body=payload, ContentType="application/json")
+    except Exception:
+        pass
+
+
+def _find_icons_dir() -> _Optional[_Path]:
+    here = _Path(__file__).resolve().parent
+    for candidate in (
+        here.parent / "frontend" / "dist" / "icons",
+        here.parent / "frontend" / "public" / "icons",
+        _Path("frontend/dist/icons"),
+        _Path("frontend/public/icons"),
+        _Path("/app/frontend/dist/icons"),
+        _Path("/app/frontend/public/icons"),
+    ):
+        if candidate.is_dir():
+            return candidate
+    return None
 
 
 def unsubscribe_html_email(email: str) -> str:
@@ -659,35 +711,23 @@ def unsubscribe_html_email(email: str) -> str:
     if clean:
         _HTML_SUBSCRIBERS.discard(clean)
         _HTML_UNSUBSCRIBED.add(clean)
+        persisted = _load_persisted_subscribers()
+        if clean in persisted:
+            persisted.discard(clean)
+            _save_persisted_subscribers(persisted)
     return clean
 
 
 def _collect_alert_recipients() -> list[str]:
-    recipients: set[str] = set(_HTML_SUBSCRIBERS)
-
-    # Include any emails explicitly listed in env vars
+    recipients: set[str] = set(_HTML_SUBSCRIBERS) | _load_persisted_subscribers()
     for raw in (_os.getenv("SMTP_DEFAULT_TO", ""),):
         for addr in raw.split(","):
             clean = addr.strip().lower()
             if "@" in clean:
                 recipients.add(clean)
-
-    # Pull subscribers already registered on the AWS SNS topic (if IAM permits)
-    try:
-        paginator = sns_client.get_paginator("list_subscriptions_by_topic")
-        for page in paginator.paginate(TopicArn=SNS_TOPIC_ARN):
-            for sub in page.get("Subscriptions", []):
-                if sub.get("Protocol") == "email":
-                    ep = (sub.get("Endpoint") or "").strip().lower()
-                    if "@" in ep:
-                        recipients.add(ep)
-    except Exception:
-        pass
-
     smtp_user = (_os.getenv("SMTP_USER") or "").strip().lower()
     if not recipients and "@" in smtp_user:
         recipients.add(smtp_user)
-
     return sorted(e for e in recipients if e not in _HTML_UNSUBSCRIBED)
 
 
@@ -695,7 +735,7 @@ def _severity_theme(severity: str) -> Dict[str, str]:
     sev = (severity or "HIGH").upper()
     if "CRIT" in sev or "WHITE" in sev or "EXTREME" in sev:
         return {
-            "icon": f"{APP_PUBLIC_URL}/icons/whiteout-alert.png",
+            "icon_file": "whiteout-alert.png",
             "pill_bg": "#FFF1F2",
             "pill_border": "#FECDD3",
             "pill_text": "#E11D48",
@@ -703,11 +743,11 @@ def _severity_theme(severity: str) -> Dict[str, str]:
             "vis_color": "#FB7185",
             "sev_color": "#FB7185",
             "pill_label": "Critical Whiteout",
-            "headline": "Dense Fog Emergency Dispatch",
+            "headline": "Dense Fog Corridor Advisory",
         }
     if "HIGH" in sev or "DENSE" in sev:
         return {
-            "icon": f"{APP_PUBLIC_URL}/icons/whiteout-alert.png",
+            "icon_file": "whiteout-alert.png",
             "pill_bg": "#FFF1F2",
             "pill_border": "#FECDD3",
             "pill_text": "#E11D48",
@@ -715,11 +755,11 @@ def _severity_theme(severity: str) -> Dict[str, str]:
             "vis_color": "#FB7185",
             "sev_color": "#FBBF24",
             "pill_label": "High Fog",
-            "headline": "Dense Fog Emergency Dispatch",
+            "headline": "Dense Fog Corridor Advisory",
         }
     if "MOD" in sev or "HAZE" in sev or "MIST" in sev:
         return {
-            "icon": f"{APP_PUBLIC_URL}/icons/moderate-haze.png",
+            "icon_file": "moderate-haze.png",
             "pill_bg": "#FFFBEB",
             "pill_border": "#FDE68A",
             "pill_text": "#D97706",
@@ -730,7 +770,7 @@ def _severity_theme(severity: str) -> Dict[str, str]:
             "headline": "Winter Haze Corridor Advisory",
         }
     return {
-        "icon": f"{APP_PUBLIC_URL}/icons/clear-winter.png",
+        "icon_file": "clear-winter.png",
         "pill_bg": "#ECFDF5",
         "pill_border": "#A7F3D0",
         "pill_text": "#059669",
@@ -742,16 +782,41 @@ def _severity_theme(severity: str) -> Dict[str, str]:
     }
 
 
-def _build_drishtifog_alert_html(
+def _resolve_inline_icons(icon_specs: Dict[str, str]) -> tuple[Dict[str, str], list[tuple[str, str, bytes]]]:
+    icons_dir = _find_icons_dir()
+    srcs: Dict[str, str] = {}
+    attachments: list[tuple[str, str, bytes]] = []
+    for cid, fname in icon_specs.items():
+        loaded = False
+        if icons_dir is not None:
+            fpath = icons_dir / fname
+            if fpath.is_file():
+                attachments.append((cid, fname, fpath.read_bytes()))
+                srcs[cid] = f"cid:{cid}"
+                loaded = True
+        if not loaded:
+            srcs[cid] = f"{APP_PUBLIC_URL}/icons/{fname}"
+    return srcs, attachments
+
+
+def _build_drishtifog_alert_email(
     cp: Dict[str, Any],
     visibility_m: float,
     safe_speed_kmh: int,
     severity: str,
     note: str,
     ts_ist: str,
-    recipient_email: str,
-) -> str:
+    smtp_user: str,
+) -> tuple[str, list[tuple[str, str, bytes]]]:
     theme = _severity_theme(severity)
+    srcs, attachments = _resolve_inline_icons({
+        "drishtifog_logo": "drishtifog-logo.png",
+        "hero_icon": theme["icon_file"],
+        "sns_icon": "sns-broadcast.png",
+        "vision_icon": "vision-lab.png",
+        "trip_icon": "trip-planner.png",
+    })
+
     cp_label = _html.escape(f"{cp['name']} ({cp['highway']})")
     coords = _html.escape(f"{cp['lat']}, {cp['lon']}")
     sev_upper = _html.escape((severity or "HIGH").upper())
@@ -763,13 +828,9 @@ def _build_drishtifog_alert_html(
         else f"Cap speed to {int(safe_speed_kmh)} km/h, keep low-beam fog lamps active, and maintain safe following distance."
     )
     ts_safe = _html.escape(ts_ist)
-    unsub_url = f"{APP_PUBLIC_URL}/api/unsubscribe?email={_url_quote(recipient_email)}"
+    unsub_mailto = f"mailto:{smtp_user}?subject=Unsubscribe%20DrishtiFog"
 
-    icon_sns = f"{APP_PUBLIC_URL}/icons/sns-broadcast.png"
-    icon_vision = f"{APP_PUBLIC_URL}/icons/vision-lab.png"
-    icon_trip = f"{APP_PUBLIC_URL}/icons/trip-planner.png"
-
-    return f"""<!DOCTYPE html>
+    html_doc = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -786,9 +847,9 @@ def _build_drishtifog_alert_html(
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td align="left" valign="middle">
-                    <img src="{APP_PUBLIC_URL}/icons/drishtifog-logo.png" alt="DrishtiFog" width="28" height="28" style="display:inline-block;width:28px;height:28px;border-radius:8px;vertical-align:middle;margin-right:8px;" />
+                    <img src="{srcs['drishtifog_logo']}" alt="DrishtiFog" width="28" height="28" style="display:inline-block;width:28px;height:28px;border-radius:8px;vertical-align:middle;margin-right:8px;" />
                     <span style="font-size:18px;font-weight:800;letter-spacing:-0.4px;color:#181A2A;vertical-align:middle;">DrishtiFog</span>
-                    <span style="display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;background-color:#EEF0FF;border:1px solid #D9DDFF;color:#4F46E5;font-size:10px;font-weight:700;vertical-align:middle;letter-spacing:0.4px;">AWS LIVE</span>
+                    <span style="display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;background-color:#EEF0FF;border:1px solid #D9DDFF;color:#4F46E5;font-size:10px;font-weight:700;vertical-align:middle;letter-spacing:0.4px;">LIVE</span>
                   </td>
                   <td align="right" valign="middle">
                     <span style="display:inline-block;padding:5px 12px;border-radius:999px;background-color:{theme['pill_bg']};border:1px solid {theme['pill_border']};color:{theme['pill_text']};font-size:11px;font-weight:700;">
@@ -801,11 +862,11 @@ def _build_drishtifog_alert_html(
           </tr>
 
           <tr>
-            <td style="background-color:#FFFFFF;border-radius:26px;padding:26px 26px 28px 26px;border:1px solid #E8EBF6;box-shadow:0 16px 38px -14px rgba(79,70,229,0.14);">
+            <td style="background-color:#FFFFFF;border-radius:26px;padding:26px 26px 28px 26px;border:1px solid #E8EBF6;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td align="center" style="padding-bottom:14px;">
-                    <img src="{theme['icon']}" alt="{theme['pill_label']}" width="68" height="68" style="display:block;width:68px;height:68px;object-fit:contain;" />
+                    <img src="{srcs['hero_icon']}" alt="{theme['pill_label']}" width="64" height="64" style="display:block;width:64px;height:64px;object-fit:contain;" />
                   </td>
                 </tr>
                 <tr>
@@ -827,16 +888,16 @@ def _build_drishtifog_alert_html(
                 </tr>
               </table>
 
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-radius:20px;background-color:#171C2E;background:linear-gradient(135deg,#171C2E 0%,#1E2540 100%);border:1px solid #2A3354;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-radius:20px;background-color:#171C2E;border:1px solid #2A3354;">
                 <tr>
                   <td style="padding:20px 20px 22px 20px;">
                     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                       <tr>
-                        <td width="33.3%" align="center" style="padding:6px 4px;border-right:1px solid rgba(148,163,184,0.18);">
+                        <td width="33.3%" align="center" style="padding:6px 4px;border-right:1px solid #2B3556;">
                           <div style="font-size:10px;font-weight:700;color:#94A3B8;text-transform:uppercase;letter-spacing:0.6px;">Visibility</div>
                           <div style="margin-top:5px;font-size:20px;font-weight:800;color:{theme['vis_color']};">{vis_str}</div>
                         </td>
-                        <td width="33.3%" align="center" style="padding:6px 4px;border-right:1px solid rgba(148,163,184,0.18);">
+                        <td width="33.3%" align="center" style="padding:6px 4px;border-right:1px solid #2B3556;">
                           <div style="font-size:10px;font-weight:700;color:#94A3B8;text-transform:uppercase;letter-spacing:0.6px;">Speed Cap</div>
                           <div style="margin-top:5px;font-size:20px;font-weight:800;color:#FFFFFF;">{speed_str}</div>
                         </td>
@@ -850,7 +911,7 @@ def _build_drishtifog_alert_html(
                     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                       <tr>
                         <td align="center" style="padding-top:18px;">
-                          <a href="{APP_PUBLIC_URL}" target="_blank" style="display:inline-block;background-color:#635BFF;background:linear-gradient(90deg,#6E66FF 0%,#635BFF 55%,#4F46E5 100%);color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;padding:12px 26px;border-radius:999px;box-shadow:0 10px 24px -6px rgba(99,91,255,0.6);">
+                          <a href="{APP_PUBLIC_URL}" target="_blank" style="display:inline-block;background-color:#635BFF;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;padding:12px 26px;border-radius:999px;">
                             Open Live Corridor Map &nbsp;&rarr;
                           </a>
                         </td>
@@ -871,7 +932,7 @@ def _build_drishtifog_alert_html(
                     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                       <tr>
                         <td width="40" valign="top">
-                          <img src="{icon_sns}" alt="Safety Advisory" width="32" height="32" style="display:block;width:32px;height:32px;object-fit:contain;" />
+                          <img src="{srcs['sns_icon']}" alt="Safety Advisory" width="32" height="32" style="display:block;width:32px;height:32px;object-fit:contain;" />
                         </td>
                         <td valign="top">
                           <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
@@ -885,7 +946,7 @@ def _build_drishtifog_alert_html(
                           <div style="margin-top:6px;font-size:12px;line-height:1.55;color:#475569;">
                             &bull;&nbsp; Cap cruising speed to <strong>{speed_str}</strong> and switch on low-beam fog lamps.<br />
                             &bull;&nbsp; Maintain <strong>4&times; stopping distance</strong> on wet winter asphalt.<br />
-                            &bull;&nbsp; Stay in the center/left lane; avoid sudden overtaking maneuvers.
+                            &bull;&nbsp; Stay in the center/left lane and avoid sudden overtaking maneuvers.
                           </div>
                         </td>
                       </tr>
@@ -897,19 +958,15 @@ def _build_drishtifog_alert_html(
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:14px;">
                 <tr>
                   <td width="48.5%" valign="top" style="background-color:#FFFFFF;border:1px solid #E6E9F7;border-radius:18px;padding:14px 14px;">
-                    <a href="{APP_PUBLIC_URL}" target="_blank" style="text-decoration:none;color:inherit;display:block;">
-                      <img src="{icon_vision}" alt="Vision Lab" width="36" height="36" style="display:block;width:36px;height:36px;object-fit:contain;margin-bottom:10px;" />
-                      <div style="font-size:12px;font-weight:800;color:#181A2A;">Optical Dehazing Lab</div>
-                      <div style="margin-top:3px;font-size:11px;line-height:1.45;color:#64748B;">Inspect fog recovery &amp; SAHI vehicle detections &rarr;</div>
-                    </a>
+                    <img src="{srcs['vision_icon']}" alt="Vision Lab" width="36" height="36" style="display:block;width:36px;height:36px;object-fit:contain;margin-bottom:10px;" />
+                    <div style="font-size:12px;font-weight:800;color:#181A2A;">Optical Dehazing Lab</div>
+                    <div style="margin-top:3px;font-size:11px;line-height:1.45;color:#64748B;">Fog recovery &amp; SAHI vehicle detection active on dashboard</div>
                   </td>
                   <td width="3%"></td>
                   <td width="48.5%" valign="top" style="background-color:#FFFFFF;border:1px solid #E6E9F7;border-radius:18px;padding:14px 14px;">
-                    <a href="{APP_PUBLIC_URL}" target="_blank" style="text-decoration:none;color:inherit;display:block;">
-                      <img src="{icon_trip}" alt="Trip Planner" width="36" height="36" style="display:block;width:36px;height:36px;object-fit:contain;margin-bottom:10px;" />
-                      <div style="font-size:12px;font-weight:800;color:#181A2A;">Corridor Trip Planner</div>
-                      <div style="margin-top:3px;font-size:11px;line-height:1.45;color:#64748B;">Check visibility across all 8 expressway points &rarr;</div>
-                    </a>
+                    <img src="{srcs['trip_icon']}" alt="Trip Planner" width="36" height="36" style="display:block;width:36px;height:36px;object-fit:contain;margin-bottom:10px;" />
+                    <div style="font-size:12px;font-weight:800;color:#181A2A;">Corridor Trip Planner</div>
+                    <div style="margin-top:3px;font-size:11px;line-height:1.45;color:#64748B;">Live visibility telemetry across all 8 expressway checkpoints</div>
                   </td>
                 </tr>
               </table>
@@ -917,9 +974,9 @@ def _build_drishtifog_alert_html(
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:18px;">
                 <tr>
                   <td align="center">
-                    <a href="{APP_PUBLIC_URL}" target="_blank" style="display:inline-block;padding:9px 18px;border-radius:999px;background-color:#181A2A;color:#FFFFFF;text-decoration:none;font-size:12px;font-weight:700;box-shadow:0 10px 22px -8px rgba(24,26,42,0.45);">
-                      <span style="color:#34D399;">&#9679;</span>&nbsp;&nbsp;&#10024;&nbsp;Ask DrishtiAI about this route
-                    </a>
+                    <span style="display:inline-block;padding:9px 18px;border-radius:999px;background-color:#181A2A;color:#FFFFFF;font-size:12px;font-weight:700;">
+                      <span style="color:#34D399;">&#9679;</span>&nbsp;&nbsp;&#10024;&nbsp;Ask DrishtiAI available on the live map
+                    </span>
                   </td>
                 </tr>
               </table>
@@ -928,10 +985,8 @@ def _build_drishtifog_alert_html(
 
           <tr>
             <td align="center" style="padding:18px 16px 6px 16px;font-size:11px;line-height:1.65;color:#64748B;">
-              Issued automatically by <strong>DrishtiFog AI Highway Safety Command</strong> &bull; AWS Mumbai (ap-south-1)<br />
-              <a href="{APP_PUBLIC_URL}" style="color:#635BFF;text-decoration:none;font-weight:600;">Open Dashboard</a>
-              &nbsp;&bull;&nbsp;
-              <a href="{unsub_url}" style="color:#64748B;text-decoration:underline;">Unsubscribe</a>
+              Sent by <strong>DrishtiFog Highway Safety Team</strong> &bull; You received this because you subscribed to corridor updates.<br />
+              <a href="{unsub_mailto}" style="color:#64748B;text-decoration:underline;">Unsubscribe</a>
             </td>
           </tr>
         </table>
@@ -940,12 +995,16 @@ def _build_drishtifog_alert_html(
   </table>
 </body>
 </html>"""
+    return html_doc, attachments
 
 
-def _build_welcome_html(recipient_email: str) -> str:
-    icon_sns = f"{APP_PUBLIC_URL}/icons/sns-broadcast.png"
-    unsub_url = f"{APP_PUBLIC_URL}/api/unsubscribe?email={_url_quote(recipient_email)}"
-    return f"""<!DOCTYPE html>
+def _build_welcome_email(smtp_user: str) -> tuple[str, list[tuple[str, str, bytes]]]:
+    srcs, attachments = _resolve_inline_icons({
+        "drishtifog_logo": "drishtifog-logo.png",
+        "sns_icon": "sns-broadcast.png",
+    })
+    unsub_mailto = f"mailto:{smtp_user}?subject=Unsubscribe%20DrishtiFog"
+    html_doc = f"""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
 <body style="margin:0;padding:0;background-color:#F3F4FC;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#181A2A;">
@@ -953,21 +1012,22 @@ def _build_welcome_html(recipient_email: str) -> str:
     <tr><td align="center">
       <table role="presentation" width="560" cellspacing="0" cellpadding="0" style="max-width:560px;width:100%;background-color:#FFFFFF;border-radius:26px;padding:28px;border:1px solid #E8EBF6;">
         <tr><td align="center" style="padding-bottom:14px;">
-          <img src="{icon_sns}" alt="DrishtiFog Alerts" width="58" height="58" style="display:block;width:58px;height:58px;object-fit:contain;" />
+          <img src="{srcs['drishtifog_logo']}" alt="DrishtiFog" width="44" height="44" style="display:inline-block;width:44px;height:44px;border-radius:12px;vertical-align:middle;margin-right:10px;" />
+          <img src="{srcs['sns_icon']}" alt="DrishtiFog Alerts" width="44" height="44" style="display:inline-block;width:44px;height:44px;object-fit:contain;vertical-align:middle;" />
         </td></tr>
         <tr><td align="center">
           <span style="display:inline-block;padding:4px 12px;border-radius:999px;background-color:#ECFDF5;border:1px solid #A7F3D0;color:#059669;font-size:11px;font-weight:700;">Alerts Active</span>
           <div style="margin-top:12px;font-size:20px;font-weight:800;color:#181A2A;">Subscribed to DrishtiFog Highway Alerts</div>
           <div style="margin-top:8px;font-size:13px;line-height:1.6;color:#64748B;">
-            You will now receive real-time expressway visibility warnings, safe speed caps, and AI corridor advisories directly in your inbox.
+            You are all set to receive real-time expressway visibility updates, safe speed caps, and AI corridor advisories directly in your inbox.
           </div>
           <div style="margin-top:20px;">
-            <a href="{APP_PUBLIC_URL}" target="_blank" style="display:inline-block;background-color:#635BFF;background:linear-gradient(90deg,#6E66FF 0%,#635BFF 55%,#4F46E5 100%);color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;padding:12px 26px;border-radius:999px;">
+            <a href="{APP_PUBLIC_URL}" target="_blank" style="display:inline-block;background-color:#635BFF;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;padding:12px 26px;border-radius:999px;">
               Open Live Corridor Map &nbsp;&rarr;
             </a>
           </div>
           <div style="margin-top:18px;font-size:11px;color:#64748B;">
-            DrishtiFog AI Highway Safety Command &bull; <a href="{unsub_url}" style="color:#64748B;text-decoration:underline;">Unsubscribe</a>
+            DrishtiFog Highway Safety Team &bull; <a href="{unsub_mailto}" style="color:#64748B;text-decoration:underline;">Unsubscribe</a>
           </div>
         </td></tr>
       </table>
@@ -975,13 +1035,14 @@ def _build_welcome_html(recipient_email: str) -> str:
   </table>
 </body>
 </html>"""
+    return html_doc, attachments
 
 
 def _send_branded_html_emails(
     recipients: list[str],
     subject: str,
     plain_text: str,
-    html_builder,
+    email_builder,
 ) -> Dict[str, Any]:
     smtp_user = (_os.getenv("SMTP_USER") or "").strip()
     smtp_pass = (_os.getenv("SMTP_APP_PASSWORD") or "").replace(" ", "").strip()
@@ -994,6 +1055,9 @@ def _send_branded_html_emails(
     if not recipients:
         return {"status": "SKIPPED", "reason": "No email recipients registered", "sent_count": 0}
 
+    domain = smtp_user.split("@")[-1] if "@" in smtp_user else "gmail.com"
+    html_body, inline_attachments = email_builder(smtp_user)
+
     sent = []
     failed = []
     try:
@@ -1001,12 +1065,26 @@ def _send_branded_html_emails(
             server.login(smtp_user, smtp_pass)
             for to_addr in recipients:
                 try:
-                    msg = _MIMEMultipart("alternative")
+                    msg = _MIMEMultipart("related")
                     msg["Subject"] = subject
                     msg["From"] = _formataddr((sender_name, smtp_user))
                     msg["To"] = to_addr
-                    msg.attach(_MIMEText(plain_text, "plain", "utf-8"))
-                    msg.attach(_MIMEText(html_builder(to_addr), "html", "utf-8"))
+                    msg["Reply-To"] = smtp_user
+                    msg["Date"] = _formatdate(localtime=True)
+                    msg["Message-ID"] = _make_msgid(domain=domain)
+                    msg["List-Unsubscribe"] = f"<mailto:{smtp_user}?subject=Unsubscribe>"
+
+                    alt = _MIMEMultipart("alternative")
+                    alt.attach(_MIMEText(plain_text, "plain", "utf-8"))
+                    alt.attach(_MIMEText(html_body, "html", "utf-8"))
+                    msg.attach(alt)
+
+                    for cid, fname, raw_bytes in inline_attachments:
+                        img_part = _MIMEImage(raw_bytes, _subtype="png")
+                        img_part.add_header("Content-ID", f"<{cid}>")
+                        img_part.add_header("Content-Disposition", "inline", filename=fname)
+                        msg.attach(img_part)
+
                     server.sendmail(smtp_user, [to_addr], msg.as_string())
                     sent.append(to_addr)
                 except Exception as exc:
@@ -1019,21 +1097,15 @@ def _send_branded_html_emails(
 def publish_sns_fog_alert(checkpoint_id: str, visibility_m: float, safe_speed_kmh: int, severity: str, note: str = "") -> Dict[str, Any]:
     cp = CHECKPOINT_MAP.get(checkpoint_id, CORRIDOR_CHECKPOINTS[1])
     ts_ist = datetime.now(IST).strftime('%a, %d %b %Y, %I:%M:%S %p IST')
-    subject = f"[{severity} FOG ALERT] {cp['name']} - {int(visibility_m)}m Visibility | DrishtiFog"
+    subject = f"DrishtiFog Corridor Advisory: {cp['name']} ({int(visibility_m)}m visibility)"
     advisory_line = note.strip() if note and note.strip() else "Cap speed, use low-beam fog lamps, and maintain 4x braking distance."
     message = "\n".join([
-        "DRISHTIFOG | EXPRESSWAY FOG SAFETY BULLETIN",
-        "===========================================",
-        f"STATUS      : {severity} FOG ALERT",
-        f"LOCATION    : {cp['name']} ({cp['highway']})",
-        f"VISIBILITY  : {visibility_m} meters",
-        f"SPEED CAP   : {safe_speed_kmh} km/h",
-        f"COORDINATES : {cp['lat']}, {cp['lon']}",
-        f"ISSUED AT   : {ts_ist}",
+        f"DrishtiFog Corridor Advisory ? {cp['name']} ({cp['highway']})",
+        f"Severity: {severity} | Visibility: {visibility_m} meters | Safe Speed Cap: {safe_speed_kmh} km/h",
+        f"Coordinates: {cp['lat']}, {cp['lon']} | Issued: {ts_ist}",
         "",
-        f"ADVISORY: {advisory_line}",
-        "",
-        f"LIVE DASHBOARD: {APP_PUBLIC_URL}",
+        f"Advisory: {advisory_line}",
+        f"Live Corridor Map: {APP_PUBLIC_URL}",
     ])
     t0 = time.perf_counter()
     resp = sns_client.publish(
@@ -1046,14 +1118,14 @@ def publish_sns_fog_alert(checkpoint_id: str, visibility_m: float, safe_speed_km
         recipients=recipients,
         subject=subject,
         plain_text=message,
-        html_builder=lambda addr: _build_drishtifog_alert_html(
+        email_builder=lambda smtp_user: _build_drishtifog_alert_email(
             cp=cp,
             visibility_m=visibility_m,
             safe_speed_kmh=safe_speed_kmh,
             severity=severity,
             note=note,
             ts_ist=ts_ist,
-            recipient_email=addr,
+            smtp_user=smtp_user,
         ),
     )
     return {
@@ -1064,6 +1136,7 @@ def publish_sns_fog_alert(checkpoint_id: str, visibility_m: float, safe_speed_km
         "html_email": html_status,
         "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
     }
+
 
 def make_run_id() -> str:
     return f"{datetime.now(IST).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
@@ -1505,15 +1578,23 @@ if "subscribe_sns_email" in globals() and "_orig_subscribe_sns_email" not in glo
 
     def subscribe_sns_email(email: str) -> Dict[str, Any]:
         clean = (email or "").strip().lower()
-        res = _orig_subscribe_sns_email(email)
-        if "@" in clean:
-            _HTML_UNSUBSCRIBED.discard(clean)
-            _HTML_SUBSCRIBERS.add(clean)
-            _send_branded_html_emails(
-                recipients=[clean],
-                subject="Subscribed to DrishtiFog Highway Alerts",
-                plain_text=f"You are subscribed to DrishtiFog Highway Alerts. Live dashboard: {APP_PUBLIC_URL}",
-                html_builder=_build_welcome_html,
-            )
-        return res
-
+        if "@" not in clean or "." not in clean.split("@")[-1]:
+            raise ValueError("Please enter a valid email address.")
+        _HTML_UNSUBSCRIBED.discard(clean)
+        _HTML_SUBSCRIBERS.add(clean)
+        persisted = _load_persisted_subscribers()
+        persisted.add(clean)
+        _save_persisted_subscribers(persisted)
+        welcome_res = _send_branded_html_emails(
+            recipients=[clean],
+            subject="Welcome to DrishtiFog Highway Alerts",
+            plain_text=f"You are now subscribed to DrishtiFog Highway Alerts. Open the live corridor map: {APP_PUBLIC_URL}",
+            email_builder=_build_welcome_email,
+        )
+        return {
+            "status": "SUBSCRIBED",
+            "service": "DrishtiFog Branded Alerts",
+            "email": clean,
+            "html_email": welcome_res,
+            "message": f"Subscribed {clean} to DrishtiFog HTML highway alerts.",
+        }
