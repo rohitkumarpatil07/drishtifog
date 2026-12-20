@@ -1780,7 +1780,7 @@ export default function App() {
               {/* Image Viewport */}
               <div className="relative aspect-video w-full rounded-[20px] overflow-hidden bg-[#121624] border border-indigo-200/30 select-none">
                 {loading && (
-                  <div className="absolute inset-0 z-20 bg-[#121624]/85 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4 text-center">
+                  <div className="min-h-[320px] sm:min-h-0 absolute inset-0 z-20 bg-[#121624]/85 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4 text-center">
                     <div className="h-11 w-11 rounded-full border-[3px] border-indigo-400/25 border-t-[#635BFF] animate-spin" />
                     <div className="text-sm font-bold text-white">
                       Dehazing &amp; Running AWS SAHI Pipeline...
@@ -1920,8 +1920,8 @@ export default function App() {
                     </div>
                   </div>
                 ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center text-center p-6 space-y-3.5 bg-gradient-to-br from-[#171C2E] to-[#1E2540]">
-                    <div className="h-14 w-14 rounded-2xl bg-[#635BFF]/20 text-[#9B95FF] flex items-center justify-center">
+                  <div className="w-full h-full flex flex-col items-center justify-center text-center px-4 py-6 sm:p-6 gap-3 sm:gap-3.5 bg-gradient-to-br from-[#171C2E] to-[#1E2540]">
+                    <div className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-2xl bg-[#635BFF]/20 text-[#9B95FF] flex items-center justify-center">
                       <Layers className="h-7 w-7" />
                     </div>
                     <div className="max-w-md">
@@ -1934,7 +1934,7 @@ export default function App() {
                     </div>
                     <button
                       onClick={() => runAnalysis("whiteout")}
-                      className="px-5 py-2.5 rounded-full bg-[#635BFF] hover:bg-[#524AE8] text-white text-xs font-bold shadow-lg shadow-indigo-500/35 transition"
+                      className="shrink-0 px-5 py-2.5 rounded-full bg-[#635BFF] hover:bg-[#524AE8] text-white text-xs font-bold shadow-lg shadow-indigo-500/35 transition"
                     >
                       Launch Live Whiteout Demo
                     </button>
