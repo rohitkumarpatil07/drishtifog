@@ -333,6 +333,7 @@ export default function AskAIAssistant({
       if (act.value) onSelectCheckpoint?.(act.value);
       onTriggerSns?.();
     }
+    closeAssistant();
   };
 
   const resetChat = () => {
