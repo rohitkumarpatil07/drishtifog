@@ -1648,11 +1648,9 @@ export default function App() {
               <button
                 onClick={() => runAnalysis("whiteout")}
                 disabled={loading}
-                className={`${cardCls} rounded-[22px] p-4 flex flex-col items-start justify-between text-left hover:-translate-y-0.5 transition disabled:opacity-50`}
+                className={`${cardCls} rounded-[22px] p-4 flex flex-col items-start justify-between group text-left hover:-translate-y-0.5 transition disabled:opacity-50`}
               >
-                <div className="h-10 w-10 rounded-2xl bg-rose-500/12 text-rose-500 flex items-center justify-center">
-                  <ShieldAlert className="h-5 w-5" />
-                </div>
+                <img src="/icons/whiteout-alert.png" alt="Dense Whiteout" className="h-14 w-14 sm:h-16 sm:w-16 object-contain drop-shadow-[0_6px_12px_rgba(244,63,94,0.18)] transition-transform duration-200 group-hover:scale-105" />
                 <div className="mt-4">
                   <div className={`text-xs font-bold ${textMain}`}>Dense Whiteout</div>
                   <div className={`text-[11px] mt-0.5 leading-snug ${textMuted}`}>
@@ -1665,11 +1663,9 @@ export default function App() {
               <button
                 onClick={() => runAnalysis("moderate")}
                 disabled={loading}
-                className={`${cardCls} rounded-[22px] p-4 flex flex-col items-start justify-between text-left hover:-translate-y-0.5 transition disabled:opacity-50`}
+                className={`${cardCls} rounded-[22px] p-4 flex flex-col items-start justify-between group text-left hover:-translate-y-0.5 transition disabled:opacity-50`}
               >
-                <div className="h-10 w-10 rounded-2xl bg-amber-500/12 text-amber-500 flex items-center justify-center">
-                  <CloudFog className="h-5 w-5" />
-                </div>
+                <img src="/icons/moderate-haze.png" alt="Moderate Haze" className="h-14 w-14 sm:h-16 sm:w-16 object-contain drop-shadow-[0_6px_12px_rgba(245,158,11,0.18)] transition-transform duration-200 group-hover:scale-105" />
                 <div className="mt-4">
                   <div className={`text-xs font-bold ${textMain}`}>Moderate Haze</div>
                   <div className={`text-[11px] mt-0.5 leading-snug ${textMuted}`}>
@@ -1682,11 +1678,9 @@ export default function App() {
               <button
                 onClick={() => runAnalysis("clear")}
                 disabled={loading}
-                className={`${cardCls} rounded-[22px] p-4 flex flex-col items-start justify-between text-left hover:-translate-y-0.5 transition disabled:opacity-50`}
+                className={`${cardCls} rounded-[22px] p-4 flex flex-col items-start justify-between group text-left hover:-translate-y-0.5 transition disabled:opacity-50`}
               >
-                <div className="h-10 w-10 rounded-2xl bg-emerald-500/12 text-emerald-500 flex items-center justify-center">
-                  <Compass className="h-5 w-5" />
-                </div>
+                <img src="/icons/clear-winter.png" alt="Clear Winter" className="h-14 w-14 sm:h-16 sm:w-16 object-contain drop-shadow-[0_6px_12px_rgba(16,185,129,0.18)] transition-transform duration-200 group-hover:scale-105" />
                 <div className="mt-4">
                   <div className={`text-xs font-bold ${textMain}`}>Clear Winter</div>
                   <div className={`text-[11px] mt-0.5 leading-snug ${textMuted}`}>
